@@ -1372,6 +1372,10 @@ class GsmModem(SerialComms):
             msgIndex = cdsiMatch.group(2)
             report = self.readStoredSms(msgIndex, msgMemory)
             self.deleteStoredSms(msgIndex)
+
+            if report is None:
+                return
+
             # Update sent SMS status if possible
             if report.reference in self.sentSms:
                 self.sentSms[report.reference].report = report
@@ -1444,11 +1448,19 @@ class GsmModem(SerialComms):
                         msgStatus = "REC UNREAD"
                     return StatusReport(self, Sms.TEXT_MODE_STATUS_MAP[msgStatus], int(reference), number, parseTextModeTimeStr(sentTime), parseTextModeTimeStr(deliverTime), int(deliverStatus))
                 else:
-                    raise CommandError('Failed to parse text-mode SMS message +CMGR response: {0}'.format(msgData))
+                    if msgData == ["OK"]:
+                        self.log.warn('Skipping empty +CMGR message at index %s', index)
+                        return
+                    else:
+                        raise CommandError('Failed to parse text-mode SMS message +CMGR response: {0}'.format(msgData))
         else:
             cmgrMatch = self.CMGR_REGEX_PDU.match(msgData[0])
             if not cmgrMatch:
-                raise CommandError('Failed to parse PDU-mode SMS message +CMGR response: {0}'.format(msgData))
+                if msgData == ["OK"]:
+                    self.log.warn('Skipping empty +CMGR message at index %s', index)
+                    return
+                else:
+                    raise CommandError('Failed to parse PDU-mode SMS message +CMGR response: {0}'.format(msgData))
             stat, alpha, length = cmgrMatch.groups()
             try:
                 stat = int(stat)
